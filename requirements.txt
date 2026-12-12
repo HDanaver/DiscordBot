@@ -56,5 +56,5 @@ urllib3==2.8.0
     #   spotipy
 yarl==1.25.1
     # via aiohttp
-yt-dlp==2026.10.21
+yt-dlp==2026.12.6
     # via discordbot

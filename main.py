@@ -13,7 +13,7 @@ intents.members = True
 client = discord.Client(intents=intents)
 
 # ! prefix checking
-bot = commands.Bot(command_prefix='!', intents=intents,)
+bot = commands.Bot(command_prefix='?', intents=intents,)
 
 @bot.event
 async def on_ready():
@@ -28,6 +28,9 @@ async def load_extensions():
 async def main():
     async with bot:
         await load_extensions()
+        #bitchass error handling for missing token
+        if TOKEN is None:
+            raise Exception("DISCORD_TOKEN is not set in the environment variables.")
         await bot.start(TOKEN)
 
 if __name__ == '__main__':

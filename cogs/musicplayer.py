@@ -8,7 +8,7 @@ import spotipy
 import random
 from spotipy.oauth2 import SpotifyClientCredentials
 
-#Making Spotify playing possible by it's API
+#Making Spotify playing possible by its API
 
 SPOTIFY_CLIENT_ID = os.getenv('SPOTIFY_CLIENT_ID')
 SPOTIFY_CLIENT_SECRET = os.getenv('SPOTIFY_CLIENT_SECRET')
@@ -42,6 +42,11 @@ YTDLP_STREAM_OPTIONS = {
     'source_address': '0.0.0.0',
     'socket_timeout': 15,
     'retries': 5,
+    'js_runtimes': {'node': {}},
+    'remote_components': {'ejs:github'},
+    #change according to browser you use, for example 'cookiesfrombrowser': ('chrome',) or 'cookiesfrombrowser': ('firefox',)
+    #otherwise it may be possible to just pass the cookies file path directly
+    'cookiesfrombrowser': ('vivaldi',),
 
     'extractor_args':{
         'youtube':{
