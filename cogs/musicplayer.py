@@ -50,7 +50,7 @@ YTDLP_STREAM_OPTIONS = {
 
     'extractor_args':{
         'youtube':{
-            'player_client': ['tv_embedded', 'android', 'mweb', 'web']
+            'player_client': ['web']
         }
     }
 }
