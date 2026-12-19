@@ -6,6 +6,24 @@ import asyncio
 import yt_dlp as ytdl
 import random
 import shutil
+import tempfile
+
+DOWNLOAD_DIR = os.path.join(tempfile.gettempdir(), 'musicbot')
+os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+
+YTDLP_DOWNLOAD_OPTIONS = {
+    'format': 'bestaudio[abr <=130]/bestaudio/best',
+    'quiet': True,
+    'noplaylist': True,
+    'outtmpl': os.path.join(DOWNLOAD_DIR, '%(id)s.%(ext)s'),
+    'source_address': '0.0.0.0',
+    'socket_timeout': 15,
+    'retries': 5,
+    'js_runtimes': {'node': {}},
+}
+
+ytdl_download = ytdl.YoutubeDL(YTDLP_DOWNLOAD_OPTIONS)
+
 
 NODE_PATH = shutil.which('node') or '/usr/bin/node'
 #YTDLP OPTIONS
@@ -60,6 +78,36 @@ class MusicPlayer(commands.Cog):
         self.loop = {}
         self.currently_playing = {}
 
+    async def cog_load(self):
+        # Indításkor töröljük a korábbi futásból maradt fájlokat
+        self.cleanup_temp(max_age_seconds=0)
+        self.cleanup_task.start()
+
+    async def cog_unload(self):
+        self.cleanup_task.cancel()
+
+    def cleanup_temp(self, max_age_seconds=3600):
+        import time
+        now = time.time()
+        removed = 0
+        for name in os.listdir(DOWNLOAD_DIR):
+            path = os.path.join(DOWNLOAD_DIR, name)
+            try:
+                if os.path.isfile(path) and now - os.path.getmtime(path) >= max_age_seconds:
+                    os.remove(path)
+                    removed += 1
+            except OSError:
+                pass
+        if removed:
+            print(f"Temp takarítás: {removed} fájl törölve.")
+
+    @tasks.loop(minutes=30)
+    async def cleanup_task(self):
+        if any(vc.is_playing() for vc in self.bot.voice_clients):
+            return
+        # Csak az 1 óránál régebbi fájlokat töröljük
+        self.cleanup_temp(max_age_seconds=3600)
+
     #Get the queue for a specific guild, initializing it if it doesn't exist.
     def get_queue(self,guild_id):
         if guild_id not in self.queues:
@@ -91,42 +139,52 @@ class MusicPlayer(commands.Cog):
             self.currently_playing[guild_id] = next_track
         else:
             self.currently_playing.pop(guild_id, None)
-            
             await self.auto_disconnect(ctx)
             return
 
         try:
+            loop = asyncio.get_running_loop()
             webpage_url = next_track.get('url')
-            loop= asyncio.get_running_loop()
 
-            if not webpage_url.startswith('http://') and not webpage_url.startswith('https://'):
-                search_data = await loop.run_in_executor(None, lambda: ytdl_search.extract_info(f"ytsearch:{webpage_url}", download=False))
+            # Ha nem link, előbb megkeressük YouTube-on
+            if not webpage_url.startswith(('http://', 'https://')):
+                search_data = await loop.run_in_executor(
+                    None, lambda: ytdl_search.extract_info(f"ytsearch:{webpage_url}", download=False)
+                )
                 if search_data and 'entries' in search_data and search_data['entries']:
                     first_video = search_data['entries'][0]
                     webpage_url = first_video.get('webpage_url') or f"https://www.youtube.com/watch?v={first_video.get('id')}"
                     next_track['title'] = first_video.get('title', next_track['title'])
 
-            data = await loop.run_in_executor(None,lambda: ytdl_stream.extract_info(webpage_url, download=False))
-
+            # Letöltés ideiglenes fájlba
+            data = await loop.run_in_executor(
+                None, lambda: ytdl_download.extract_info(webpage_url, download=True)
+            )
             if 'entries' in data and data['entries']:
                 data = data['entries'][0]
-
-            stream_url = data['url']
+            file_path = ytdl_download.prepare_filename(data)
         except Exception as e:
             print(f"Hiba történt a következő szám lejátszása közben: {e}")
             await ctx.send(f"❌ Hiba történt a következő szám lejátszása közben: {e}", delete_after=20)
             await self.play_next(ctx)
             return
 
-        source = discord.FFmpegPCMAudio(stream_url, **FFMPEG_OPTIONS)
+        source = discord.FFmpegPCMAudio(file_path, options='-vn')
 
-        ctx.voice_client.play(
-            source,
-            after=lambda e: asyncio.run_coroutine_threadsafe(self.play_next(ctx), self.bot.loop)
-        )
+        def after_playing(error):
+            if error:
+                print(f"Lejátszási hiba: {error!r}")
+            # Ismétlésnél a fájlt töröljük, a következő kör újratölti
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
+            asyncio.run_coroutine_threadsafe(self.play_next(ctx), self.bot.loop)
+
+        ctx.voice_client.play(source, after=after_playing)
 
         if not is_looped:
-            await ctx.send(f"🎶 Most szól: **{next_track['title']}**")
+            await ctx.channel.send(f"🎶 Most szól: **{next_track['title']}**")
 
     #Making sure the bot is only playing music from the channels that were meant for music, and not from any other channels.
     async def cog_before_invoke(self,ctx):
@@ -194,7 +252,7 @@ class MusicPlayer(commands.Cog):
                         added_songs.append({'url': song_url, 'title': title, 'locked': False})
 
                 queue.extend(added_songs)
-                await ctx.send(f"✅ Hozzáadva a sorhoz: **{len(added_songs)}** dal.")
+                await ctx.channel.send(f"✅ Hozzáadva a sorhoz: **{len(added_songs)}** dal.")
 
                 #Simple Tracks and Single URL
             else:
@@ -207,7 +265,7 @@ class MusicPlayer(commands.Cog):
                 queue.append(song_info)
 
                 if ctx.voice_client.is_playing() or ctx.voice_client.is_paused():
-                    await ctx.send(f"✅ Hozzáadva a sorhoz (**#{len(queue)}**): **{title}**")
+                    await ctx.channel.send(f"✅ Hozzáadva a sorhoz (**#{len(queue)}**): **{title}**")
 
         if not ctx.voice_client.is_playing() and not ctx.voice_client.is_paused():
             await self.play_next(ctx)
@@ -241,7 +299,7 @@ class MusicPlayer(commands.Cog):
         await ctx.send("▶️ **A dal folytatva!**")
 
     #Stop function
-    @commands.hybrid_command(name='stop', help='Megállítja a lejátszást és kiüríti a sort')
+        @commands.hybrid_command(name='stop', help='Megállítja a lejátszást és kiüríti a sort')
     async def stop(self, ctx):
         if not ctx.voice_client:
             return await ctx.send("❌ A bot nincs csatlakozva egy hangcsatornához sem.")
@@ -255,6 +313,12 @@ class MusicPlayer(commands.Cog):
             ctx.voice_client.stop()
 
         await ctx.voice_client.disconnect()
+
+        # Takarítás, ha sehol máshol nem szól zene
+        if not any(vc.is_playing() for vc in self.bot.voice_clients):
+            await asyncio.sleep(1)  # hagyjuk, hogy az after_playing lefusson
+            self.cleanup_temp(max_age_seconds=0)
+
         await ctx.send("⏹️ **Leállítottam a zenét, töröltem a sort és kiléptem.**")
 
     #Loop function
