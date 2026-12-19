@@ -3,6 +3,11 @@ import asyncio
 import discord
 from discord.ext import commands
 from dotenv import load_dotenv
+import logging
+
+logging.basicConfig(level=logging.INFO)
+logging.getLogger('discord.voice_state').setLevel(logging.DEBUG)
+logging.getLogger('discord.player').setLevel(logging.DEBUG)
 
 load_dotenv()
 TOKEN = os.getenv('DISCORD_TOKEN')
@@ -11,6 +16,15 @@ GUILD_ID = os.getenv('GUILD_ID')
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
+
+if not discord.opus.is_loaded():
+    for name in ('libopus.so.0', '/lib/aarch64-linux-gnu/libopus.so.0', '/usr/lib/arm-linux-gnueabihf/libopus.so.0'):
+        try:
+            discord.opus.load_opus(name)
+            break
+        except OSError:
+            continue
+print("Opus betöltve:", discord.opus.is_loaded())
 
 
 class MyBot(commands.Bot):

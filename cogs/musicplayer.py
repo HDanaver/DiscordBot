@@ -7,6 +7,8 @@ import yt_dlp as ytdl
 import random
 import shutil
 import tempfile
+NODE_PATH = shutil.which('node') or '/usr/bin/node'
+print("Node útvonal:", NODE_PATH, "| létezik:", os.path.exists(NODE_PATH), flush=True)
 import logging
 log = logging.getLogger('musicbot')
 
@@ -14,20 +16,21 @@ DOWNLOAD_DIR = os.path.join(tempfile.gettempdir(), 'musicbot')
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 YTDLP_DOWNLOAD_OPTIONS = {
-    'format': 'bestaudio[abr <=130]/bestaudio/best',
+    'format': 'bestaudio/best',
     'quiet': True,
+    'no_color': True,
     'noplaylist': True,
     'outtmpl': os.path.join(DOWNLOAD_DIR, '%(id)s.%(ext)s'),
-    'source_address': '0.0.0.0',
     'socket_timeout': 15,
     'retries': 5,
-    'js_runtimes': {'node': {}},
+    'js_runtimes': {'node': {'path': NODE_PATH}},
 }
+
 
 ytdl_download = ytdl.YoutubeDL(YTDLP_DOWNLOAD_OPTIONS)
 
 
-NODE_PATH = shutil.which('node') or '/usr/bin/node'
+
 #YTDLP OPTIONS
 #Options for title search and playlist extraction
 YTDL_SEARCH_OPTIONS = {
@@ -171,19 +174,26 @@ class MusicPlayer(commands.Cog):
             await self.play_next(ctx)
             return
 
-        source = discord.FFmpegPCMAudio(file_path, options='-vn')
+        import time, sys
+        started = time.time()
+        vc = ctx.voice_client
+        print(f"Lejátszás indul: {file_path} ({os.path.getsize(file_path)} bájt), kapcsolat: {vc.is_connected()}", flush=True)
+        source = discord.FFmpegPCMAudio(
+            file_path,
+            options='-vn',
+            before_options='-loglevel warning',
+            stderr=sys.stderr,
+        )
 
         def after_playing(error):
-            if error:
-                print(f"Lejátszási hiba: {error!r}")
-            # Ismétlésnél a fájlt töröljük, a következő kör újratölti
+            print(f"Lejátszás vége {time.time() - started:.1f} mp után, hiba: {error!r}", flush=True)
             try:
                 os.remove(file_path)
             except OSError:
                 pass
             asyncio.run_coroutine_threadsafe(self.play_next(ctx), self.bot.loop)
 
-        ctx.voice_client.play(source, after=after_playing)
+        vc.play(source, after=after_playing)
 
         if not is_looped:
             await ctx.channel.send(f"🎶 Most szól: **{next_track['title']}**")
@@ -270,6 +280,7 @@ class MusicPlayer(commands.Cog):
                     await ctx.channel.send(f"✅ Hozzáadva a sorhoz (**#{len(queue)}**): **{title}**")
 
         if not ctx.voice_client.is_playing() and not ctx.voice_client.is_paused():
+            await ctx.send(f"🔎 Betöltés: **{queue[0]['title']}**", delete_after=10)
             await self.play_next(ctx)
 
     #Skip function        

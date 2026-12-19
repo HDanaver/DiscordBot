@@ -166,6 +166,23 @@ class DebugLog(commands.Cog):
     async def debug_now(self, ctx):
         await ctx.send(embed=await self.build_embed())
 
+    @commands.command(name='testsound')
+    @commands.is_owner()
+    async def testsound(self, ctx):
+        vc = ctx.voice_client
+        if not vc:
+            if not ctx.author.voice:
+                return await ctx.send("Lépj be egy hangcsatornába.")
+            vc = await ctx.author.voice.channel.connect()
+        # 3 másodperces 440 Hz-es hang, fájl és letöltés nélkül
+        src = discord.FFmpegPCMAudio(
+            'sine=frequency=440:duration=3',
+            before_options='-f lavfi',
+            options='-vn',
+        )
+        vc.play(src, after=lambda e: print("testsound vége, hiba:", e, flush=True))
+        await ctx.send("🔊 Teszthang indul (3 mp).")
+
 
 async def setup(bot):
     await bot.add_cog(DebugLog(bot))
