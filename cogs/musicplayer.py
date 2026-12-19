@@ -7,6 +7,8 @@ import yt_dlp as ytdl
 import random
 import shutil
 import tempfile
+import logging
+log = logging.getLogger('musicbot')
 
 DOWNLOAD_DIR = os.path.join(tempfile.gettempdir(), 'musicbot')
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
@@ -164,7 +166,7 @@ class MusicPlayer(commands.Cog):
                 data = data['entries'][0]
             file_path = ytdl_download.prepare_filename(data)
         except Exception as e:
-            print(f"Hiba történt a következő szám lejátszása közben: {e}")
+            log.error(f"Hiba történt a következő szám lejátszása közben: {e}")
             await ctx.send(f"❌ Hiba történt a következő szám lejátszása közben: {e}", delete_after=20)
             await self.play_next(ctx)
             return
@@ -299,7 +301,7 @@ class MusicPlayer(commands.Cog):
         await ctx.send("▶️ **A dal folytatva!**")
 
     #Stop function
-        @commands.hybrid_command(name='stop', help='Megállítja a lejátszást és kiüríti a sort')
+    @commands.hybrid_command(name='stop', help='Megállítja a lejátszást és kiüríti a sort')
     async def stop(self, ctx):
         if not ctx.voice_client:
             return await ctx.send("❌ A bot nincs csatlakozva egy hangcsatornához sem.")
