@@ -34,7 +34,7 @@ class StreamAlert(commands.Cog):
                 if response.status == 200:
                     data = await response.json()
                     self.access_token = data.get("access_token")
-                    print("Access token obtained:", self.access_token)
+                    #print("Access token obtained:", self.access_token)
                 else:
                     print("Failed to obtain access token.")
 

@@ -4,7 +4,7 @@ import shutil
 import logging
 import tempfile
 import collections
-
+import asyncio
 import aiohttp
 import discord
 from discord.ext import commands, tasks
@@ -174,14 +174,29 @@ class DebugLog(commands.Cog):
             if not ctx.author.voice:
                 return await ctx.send("Lépj be egy hangcsatornába.")
             vc = await ctx.author.voice.channel.connect()
-        # 3 másodperces 440 Hz-es hang, fájl és letöltés nélkül
+            await asyncio.sleep(3)  # hagyunk időt a DAVE-handshake-nek
         src = discord.FFmpegPCMAudio(
-            'sine=frequency=440:duration=3',
+            'sine=frequency=440:duration=10',
             before_options='-f lavfi',
             options='-vn',
         )
         vc.play(src, after=lambda e: print("testsound vége, hiba:", e, flush=True))
-        await ctx.send("🔊 Teszthang indul (3 mp).")
+        await ctx.send("🔊 Teszthang indul (10 mp).")
+
+    @commands.command(name='dave')
+    @commands.is_owner()
+    async def dave_status(self, ctx):
+        vc = ctx.voice_client
+        if not vc:
+            return await ctx.send("Nem vagyok hangcsatornában.")
+        conn = getattr(vc, '_connection', None)
+        out = []
+        for i in range(10):
+            s = getattr(conn, 'dave_session', None)
+            out.append(f"{i}s: ready={getattr(s, 'ready', 'n/a')}")
+            await asyncio.sleep(1)
+        await ctx.send("\n".join(out))
+    
 
 
 async def setup(bot):

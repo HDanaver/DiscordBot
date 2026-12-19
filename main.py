@@ -8,6 +8,8 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logging.getLogger('discord.voice_state').setLevel(logging.DEBUG)
 logging.getLogger('discord.player').setLevel(logging.DEBUG)
+logging.getLogger('discord.gateway').setLevel(logging.DEBUG)
+logging.getLogger('discord.voice_client').setLevel(logging.DEBUG)
 
 load_dotenv()
 TOKEN = os.getenv('DISCORD_TOKEN')
