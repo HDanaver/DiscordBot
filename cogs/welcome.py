@@ -1,6 +1,4 @@
-############
-#   When a user joins, sends a welcome message
-############
+
 import os
 import discord
 from discord.ext import commands
